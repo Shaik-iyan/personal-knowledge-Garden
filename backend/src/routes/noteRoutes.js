@@ -9,10 +9,14 @@ const {
    updateNote,
    deleteNote
 } = require("../controllers/noteController");
+const { assignTagToNote } = require("../controllers/tagController");
 
+router.post("/:noteId/tags", assignTagToNote);
 router.get("/", getAllNotes);
 router.post("/", createNote);
 router.get("/:id", getNoteById);
 router.put("/:id", updateNote);
 router.delete("/:id",deleteNote);
+
+
 module.exports = router;

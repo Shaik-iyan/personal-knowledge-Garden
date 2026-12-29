@@ -128,4 +128,4 @@ const assignTagToNote = async (req, res) => {
     });
   }
 };
-module.exports = { createTag,getAllTags};
+module.exports = { createTag,getAllTags,assignTagToNote};
