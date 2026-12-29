@@ -80,4 +80,52 @@ const getAllTags = async (req, res) => {
     });
   }
 };
+const assignTagToNote = async (req, res) => {
+  try {
+    const { noteId } = req.params;
+    const { tagId, userId } = req.body;
+
+    if (!noteId || !tagId || !userId) {
+      return res.status(400).json({
+        success: false,
+        message: "noteId, tagId and userId are required",
+      });
+    }
+
+    const assignment = await prisma.noteTag.create({
+      data: {
+        noteId,
+        tagId,
+        userId,
+      },
+    });
+
+    return res.status(201).json({
+      success: true,
+      message: "Tag assigned to note",
+      data: assignment,
+    });
+  } catch (error) {
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        success: false,
+        message: "Tag already assigned to this note",
+      });
+    }
+
+    if (error.code === "P2003") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid note, tag or user relationship",
+      });
+    }
+
+    console.error("Assign tag error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to assign tag",
+    });
+  }
+};
 module.exports = { createTag,getAllTags};
