@@ -4,14 +4,14 @@ require("dotenv").config();
 
 const app = express();
 
+const noteRoutes = require("./routes/noteRoutes");
 app.use(cors());
 app.use(express.json());
 
-app.get("/", (req, res) => {
-  res.status(200).json({
-    message: "Personal Knowledge Garden API is running",
-  });
-});
+
+app.use("/api/notes",noteRoutes);
+
+
 
 const PORT = process.env.PORT || 5000;
 

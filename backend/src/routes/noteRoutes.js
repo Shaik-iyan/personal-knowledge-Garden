@@ -2,9 +2,10 @@ const express = require("express");
 
 const router = express.Router();
 
-router.get("/", (req, res) => {
-  res.json({ message: "Get all notes" });
-});
+const { getAllNotes } = require("../controllers/noteController");
+
+
+router.get("/", getAllNotes);
 
 router.post("/", (req, res) => {
   res.json({ message: "Create note" });
