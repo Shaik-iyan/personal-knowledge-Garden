@@ -1,22 +1,140 @@
 
 const prisma = require("../config/prisma");
 
+
 const getAllNotes = async (req, res) => {
   try {
-    const notes = await prisma.note.findMany();
+    // 1. Read query parameters
+    const {
+      page = "1",
+      limit = "10",
+      q = "",
+      tag,
+      sort = "newest",
+      userId,
+    } = req.query;
+
+    // 2. Validate required user ID
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: "userId is required",
+      });
+    }
+
+    // 3. Validate pagination
+    const pageNumber = Number(page);
+    const limitNumber = Number(limit);
+
+    if (
+      !Number.isInteger(pageNumber) ||
+      !Number.isInteger(limitNumber) ||
+      pageNumber < 1 ||
+      limitNumber < 1 ||
+      limitNumber > 100
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid page or limit",
+      });
+    }
+
+    // 4. Validate sorting
+    const sortOptions = {
+      newest: { createdAt: "desc" },
+      oldest: { createdAt: "asc" },
+      updated: { updatedAt: "desc" },
+    };
+
+    if (!sortOptions[sort]) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid sort option",
+      });
+    }
+
+    // 5. Build database filters
+    const where = {
+      userId,
+      ...(q.trim() && {
+        OR: [
+          {
+            title: {
+              contains: q.trim(),
+              mode: "insensitive",
+            },
+          },
+          {
+            content: {
+              contains: q.trim(),
+              mode: "insensitive",
+            },
+          },
+        ],
+      }),
+
+      ...(tag && {
+        tags: {
+          some: {
+            tag: {
+              name: {
+                equals: tag,
+                mode: "insensitive",
+              },
+            },
+          },
+        },
+      }),
+    };
+
+    // 6. Calculate pagination
+    const skip = (pageNumber - 1) * limitNumber;
+
+    // 7. Fetch notes and total count
+    const [notes, total] = await Promise.all([
+      prisma.note.findMany({
+        where,
+        skip,
+        take: limitNumber,
+        orderBy: sortOptions[sort],
+        include: {
+          tags: {
+            include: {
+              tag: true,
+            },
+          },
+        },
+      }),
+
+      prisma.note.count({ where }),
+    ]);
+
+    // 8. Pagination metadata
+    const totalPages = Math.ceil(total / limitNumber);
 
     return res.status(200).json({
       success: true,
       data: notes,
+      pagination: {
+        page: pageNumber,
+        limit: limitNumber,
+        total,
+        totalPages,
+        hasNextPage: pageNumber < totalPages,
+        hasPreviousPage: pageNumber > 1,
+      },
     });
+
   } catch (error) {
     console.error("Get notes error:", error);
+
     return res.status(500).json({
       success: false,
       message: "Failed to fetch notes",
     });
   }
 };
+
 
 const createNote = async (req, res) => {
   try {
