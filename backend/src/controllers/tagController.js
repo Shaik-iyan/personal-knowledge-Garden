@@ -46,4 +46,38 @@ const createTag = async (req, res) => {
   }
 };
 
-module.exports = { createTag };
+const getAllTags = async (req, res) => {
+  try {
+    const { userId } = req.query;
+
+    if (typeof userId !== "string" || !userId.trim()) {
+      return res.status(400).json({
+        success: false,
+        message: "userId is required",
+      });
+    }
+
+    const tags = await prisma.tag.findMany({
+      where: {
+        userId: userId.trim(),
+      },
+      orderBy: {
+        name: "asc",
+      },
+    });
+
+    return res.status(200).json({
+      success: true,
+      count: tags.length,
+      data: tags,
+    });
+  } catch (error) {
+    console.error("Get tags error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch tags",
+    });
+  }
+};
+module.exports = { createTag,getAllTags};
