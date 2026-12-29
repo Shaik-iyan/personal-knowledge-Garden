@@ -140,9 +140,47 @@ const updateNote = async (req, res) => {
 };
 
 
+const deleteNote = async (req, res) => {
+  try {
+    const { id } = req.params;
+
+    await prisma.note.delete({
+      where: { id },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Note deleted successfully",
+    });
+  } catch (error) {
+    console.error("Delete note error:", error);
+
+    if (error.code === "P2025") {
+      return res.status(404).json({
+        success: false,
+        message: "Note not found",
+      });
+    }
+
+    if (error.code === "P2023") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid note ID",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to delete note",
+    });
+  }
+};
+
+
 module.exports = {
   getAllNotes,
   createNote,
   getNoteById,
    updateNote,
+   deleteNote
 };
