@@ -128,4 +128,46 @@ const assignTagToNote = async (req, res) => {
     });
   }
 };
-module.exports = { createTag,getAllTags,assignTagToNote};
+
+const removeTagFromNote = async (req, res) => {
+  try {
+    const { noteId, tagId } = req.params;
+
+    if (!noteId || !tagId) {
+      return res.status(400).json({
+        success: false,
+        message: "noteId and tagId are required",
+      });
+    }
+
+    await prisma.noteTag.delete({
+      where: {
+        noteId_tagId: {
+          noteId,
+          tagId,
+        },
+      },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Tag removed from note successfully",
+    });
+
+  } catch (error) {
+    if (error.code === "P2025") {
+      return res.status(404).json({
+        success: false,
+        message: "Tag assignment not found",
+      });
+    }
+
+    console.error("Remove tag error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to remove tag",
+    });
+  }
+};
+module.exports = { createTag,getAllTags,assignTagToNote,removeTagFromNote};
