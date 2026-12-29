@@ -170,4 +170,70 @@ const removeTagFromNote = async (req, res) => {
     });
   }
 };
-module.exports = { createTag,getAllTags,assignTagToNote,removeTagFromNote};
+
+const renameTag = async (req, res) => {
+  try {
+    const { tagId } = req.params;
+    const { userId, name } = req.body;
+
+    if (
+      !tagId ||
+      typeof userId !== "string" ||
+      typeof name !== "string" ||
+      !userId.trim() ||
+      !name.trim()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Valid tagId, userId and name are required",
+      });
+    }
+
+    const updated = await prisma.tag.updateMany({
+      where: {
+        id: tagId,
+        userId: userId.trim(),
+      },
+      data: {
+        name: name.trim(),
+      },
+    });
+
+    if (updated.count === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Tag not found",
+      });
+    }
+
+    const tag = await prisma.tag.findFirst({
+      where: {
+        id: tagId,
+        userId: userId.trim(),
+      },
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Tag renamed successfully",
+      data: tag,
+    });
+
+  } catch (error) {
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        success: false,
+        message: "A tag with this name already exists",
+      });
+    }
+
+    console.error("Rename tag error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to rename tag",
+    });
+  }
+};
+module.exports = { createTag,getAllTags,assignTagToNote,
+    removeTagFromNote,renameTag};
