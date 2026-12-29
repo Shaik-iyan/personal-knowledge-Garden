@@ -74,8 +74,75 @@ const getNoteById = async (req, res) => {
   }
 };
 
+const updateNote = async (req, res) => {
+  try {
+    const { id } = req.params;
+    const { title, content } = req.body;
+
+    // At least one field must be provided
+    if (title === undefined && content === undefined) {
+      return res.status(400).json({
+        success: false,
+        message: "Provide title or content to update",
+      });
+    }
+
+    // Validate provided fields
+    if (
+      (title !== undefined &&
+        (typeof title !== "string" || !title.trim())) ||
+      (content !== undefined &&
+        (typeof content !== "string" || !content.trim()))
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Title and content must be non-empty strings",
+      });
+    }
+
+    const data = {};
+
+    if (title !== undefined) data.title = title.trim();
+    if (content !== undefined) data.content = content.trim();
+
+    const updatedNote = await prisma.note.update({
+      where: { id },
+      data,
+    });
+
+    return res.status(200).json({
+      success: true,
+      message: "Note updated successfully",
+      data: updatedNote,
+    });
+  } catch (error) {
+    console.error("Update note error:", error);
+
+    if (error.code === "P2025") {
+      return res.status(404).json({
+        success: false,
+        message: "Note not found",
+      });
+    }
+
+    if (error.code === "P2023") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid note ID",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to update note",
+    });
+  }
+};
+
+
 module.exports = {
   getAllNotes,
   createNote,
   getNoteById,
+   updateNote,
 };
