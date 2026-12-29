@@ -1,0 +1,122 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum WebhookStatus {
+  PENDING
+  PROCESSING
+  SUCCEEDED
+  FAILED
+}
+
+model User {
+  id           String    @id @default(uuid()) @db.Uuid
+  name         String
+  email        String    @unique
+  passwordHash String    @map("password_hash")
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  notes        Note[]
+  tags         Tag[]
+  webhooks     Webhook[]
+
+  @@map("users")
+}
+
+model Note {
+  id            String     @id @default(uuid()) @db.Uuid
+  userId        String     @map("user_id") @db.Uuid
+  title         String
+  content       String     @db.Text
+  createdAt     DateTime   @default(now()) @map("created_at")
+  updatedAt     DateTime   @updatedAt @map("updated_at")
+  user          User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tags          NoteTag[]
+  outgoingLinks NoteLink[] @relation("LinkSource")
+  incomingLinks NoteLink[] @relation("LinkTarget")
+  revisions     Revision[]
+
+  @@unique([id, userId])
+  @@index([userId, updatedAt])
+  @@map("notes")
+}
+
+model Tag {
+  id     String    @id @default(uuid()) @db.Uuid
+  userId String    @map("user_id") @db.Uuid
+  name   String
+  user   User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  notes  NoteTag[]
+
+  @@unique([id, userId])
+  @@unique([userId, name])
+  @@map("tags")
+}
+
+model NoteTag {
+  noteId String @map("note_id") @db.Uuid
+  tagId  String @map("tag_id") @db.Uuid
+  userId String @map("user_id") @db.Uuid
+  note   Note   @relation(fields: [noteId, userId], references: [id, userId], onDelete: Cascade)
+  tag    Tag    @relation(fields: [tagId, userId], references: [id, userId], onDelete: Cascade)
+
+  @@id([noteId, tagId])
+  @@index([tagId, userId])
+  @@map("note_tags")
+}
+
+model NoteLink {
+  sourceNoteId String @map("source_note_id") @db.Uuid
+  targetNoteId String @map("target_note_id") @db.Uuid
+  userId       String @map("user_id") @db.Uuid
+  source       Note   @relation("LinkSource", fields: [sourceNoteId, userId], references: [id, userId], onDelete: Cascade)
+  target       Note   @relation("LinkTarget", fields: [targetNoteId, userId], references: [id, userId], onDelete: Cascade)
+
+  @@id([sourceNoteId, targetNoteId])
+  @@index([targetNoteId, userId])
+  @@map("note_links")
+}
+
+model Revision {
+  id        String   @id @default(uuid()) @db.Uuid
+  noteId    String   @map("note_id") @db.Uuid
+  content   String   @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+  note      Note     @relation(fields: [noteId], references: [id], onDelete: Cascade)
+
+  @@index([noteId, createdAt])
+  @@map("revisions")
+}
+
+model Webhook {
+  id        String         @id @default(uuid()) @db.Uuid
+  userId    String         @map("user_id") @db.Uuid
+  endpoint  String
+  secret    String         @db.Text
+  createdAt DateTime       @default(now()) @map("created_at")
+  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events    WebhookEvent[]
+
+  @@index([userId])
+  @@map("webhooks")
+}
+
+model WebhookEvent {
+  id          String        @id @default(uuid()) @db.Uuid
+  webhookId   String        @map("webhook_id") @db.Uuid
+  eventType   String        @map("event_type")
+  payload     Json          @db.JsonB
+  status      WebhookStatus @default(PENDING)
+  attempts    Int           @default(0)
+  createdAt   DateTime      @default(now()) @map("created_at")
+  webhook     Webhook       @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+
+  @@index([webhookId])
+  @@index([status, createdAt])
+  @@map("webhook_events")
+}
