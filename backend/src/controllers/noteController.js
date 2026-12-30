@@ -1,15 +1,6 @@
 
 const prisma = require("../config/prisma");
-<<<<<<< HEAD
 const validateUUID = require("../utils/validateUUID");
-=======
-
-const validateUUID = (id) => {
-  return typeof id === "string" &&
-    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
-};
-
->>>>>>> 31ba389e4be95c96b7dd592b598d05d2a194ed60
 
 const getAllNotes = async (req, res) => {
   try {
@@ -176,28 +167,13 @@ const createNote = async (req, res) => {
 const getNoteById = async (req, res) => {
   try {
     const { id } = req.params;
-
-    const note = await prisma.note.findUnique({
-      where: { id },
-    });
-
-    if (!note) {
-      return res.status(404).json({
-        success: false,
-        message: "Note not found",
-      });
-    }
-
-    return res.status(200).json({
-      success: true,
-      data: note,
-    });
+    if (!validateUUID(id)) return res.status(400).json({ success: false, message: "Invalid note ID" });
+    const note = await prisma.note.findUnique({ where: { id } });
+    if (!note) return res.status(404).json({ success: false, message: "Note not found" });
+    return res.status(200).json({ success: true, data: note });
   } catch (error) {
     console.error("Get note error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch note",
-    });
+    return res.status(500).json({ success: false, message: "Failed to fetch note" });
   }
 };
 
@@ -205,92 +181,40 @@ const updateNote = async (req, res) => {
   try {
     const { id } = req.params;
     const { title, content } = req.body;
-
+    if (!validateUUID(id)) return res.status(400).json({ success: false, message: "Invalid note ID" });
     if (title === undefined && content === undefined) {
-      return res.status(400).json({
-        success: false,
-        message: "Provide title or content to update"
-      });
+      return res.status(400).json({ success: false, message: "Provide title or content to update" });
     }
-
+    if ((title !== undefined && (typeof title !== "string" || !title.trim())) ||
+        (content !== undefined && (typeof content !== "string" || !content.trim()))) {
+      return res.status(400).json({ success: false, message: "Title and content must be non-empty strings" });
+    }
     const data = {};
-
     if (title !== undefined) data.title = title.trim();
     if (content !== undefined) data.content = content.trim();
-
-    const existingNote = await prisma.note.findUnique({
-      where: { id }
-    });
-
-    if (!existingNote) {
-      return res.status(404).json({
-        success: false,
-        message: "Note not found"
-      });
-    }
-
+    const existingNote = await prisma.note.findUnique({ where: { id } });
+    if (!existingNote) return res.status(404).json({ success: false, message: "Note not found" });
     const updatedNote = await prisma.$transaction(async (tx) => {
-      await tx.revision.create({
-        data: {
-          noteId: id,
-          content: existingNote.content
-        }
-      });
-
-      return tx.note.update({
-        where: { id },
-        data
-      });
+      await tx.revision.create({ data: { noteId: id, content: existingNote.content } });
+      return tx.note.update({ where: { id }, data });
     });
-
-    return res.status(200).json({
-      success: true,
-      message: "Note updated successfully",
-      data: updatedNote
-    });
-
+    return res.status(200).json({ success: true, message: "Note updated successfully", data: updatedNote });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: "Failed to update note"
-    });
+    console.error("Update note error:", error);
+    return res.status(500).json({ success: false, message: "Failed to update note" });
   }
 };
-
 
 const deleteNote = async (req, res) => {
   try {
     const { id } = req.params;
-
-    await prisma.note.delete({
-      where: { id },
-    });
-
-    return res.status(200).json({
-      success: true,
-      message: "Note deleted successfully",
-    });
+    if (!validateUUID(id)) return res.status(400).json({ success: false, message: "Invalid note ID" });
+    await prisma.note.delete({ where: { id } });
+    return res.status(200).json({ success: true, message: "Note deleted successfully" });
   } catch (error) {
     console.error("Delete note error:", error);
-
-    if (error.code === "P2025") {
-      return res.status(404).json({
-        success: false,
-        message: "Note not found",
-      });
-    }
-
-    if (error.code === "P2023") {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid note ID",
-      });
-    }
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to delete note",
-    });
+    if (error.code === "P2025") return res.status(404).json({ success: false, message: "Note not found" });
+    return res.status(500).json({ success: false, message: "Failed to delete note" });
   }
 };
 
@@ -463,39 +387,16 @@ const deleteNoteLink = async (req, res) => {
   try {
     const { noteId, targetNoteId } = req.params;
     const { userId } = req.query;
-
-    if (!userId) {
-      return res.status(400).json({
-        success: false,
-        message: "userId is required"
-      });
+    if (!userId) return res.status(400).json({ success: false, message: "userId is required" });
+    if (!validateUUID(noteId) || !validateUUID(targetNoteId) || !validateUUID(userId)) {
+      return res.status(400).json({ success: false, message: "Invalid ID format" });
     }
-
-    const result = await prisma.noteLink.deleteMany({
-      where: {
-        sourceNoteId: noteId,
-        targetNoteId,
-        userId
-      }
-    });
-
-    if (result.count === 0) {
-      return res.status(404).json({
-        success: false,
-        message: "Note link not found"
-      });
-    }
-
-    return res.status(200).json({
-      success: true,
-      message: "Note link deleted successfully"
-    });
-
+    const result = await prisma.noteLink.deleteMany({ where: { sourceNoteId: noteId, targetNoteId, userId } });
+    if (result.count === 0) return res.status(404).json({ success: false, message: "Note link not found" });
+    return res.status(200).json({ success: true, message: "Note link deleted successfully" });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: "Failed to delete note link"
-    });
+    console.error("Delete note link error:", error);
+    return res.status(500).json({ success: false, message: "Failed to delete note link" });
   }
 };
 
@@ -503,38 +404,20 @@ const getNoteRevisions = async (req, res) => {
   try {
     const { noteId } = req.params;
     const { userId } = req.query;
-
-    if (!userId) {
-      return res.status(400).json({
-        success: false,
-        message: "userId is required"
-      });
+    if (!userId) return res.status(400).json({ success: false, message: "userId is required" });
+    if (!validateUUID(noteId) || !validateUUID(userId)) {
+      return res.status(400).json({ success: false, message: "Invalid ID format" });
     }
-
-    const revisions = await prisma.revision.findMany({
-      where: {
-        noteId,
-        note: {
-          userId
-        }
-      },
-      orderBy: {
-        createdAt: "desc"
-      }
-    });
-
-    return res.status(200).json({
-      success: true,
-      data: revisions
-    });
-
+    const note = await prisma.note.findFirst({ where: { id: noteId, userId }, select: { id: true } });
+    if (!note) return res.status(404).json({ success: false, message: "Note not found" });
+    const revisions = await prisma.revision.findMany({ where: { noteId }, orderBy: { createdAt: "desc" } });
+    return res.status(200).json({ success: true, data: revisions });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch revisions"
-    });
+    console.error("Get note revisions error:", error);
+    return res.status(500).json({ success: false, message: "Failed to fetch revisions" });
   }
 };
+
 module.exports = {
   getAllNotes,
   createNote,
