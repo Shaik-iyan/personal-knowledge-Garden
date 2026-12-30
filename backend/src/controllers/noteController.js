@@ -445,6 +445,43 @@ const deleteNoteLink = async (req, res) => {
     });
   }
 };
+
+const getNoteRevisions = async (req, res) => {
+  try {
+    const { noteId } = req.params;
+    const { userId } = req.query;
+
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: "userId is required"
+      });
+    }
+
+    const revisions = await prisma.revision.findMany({
+      where: {
+        noteId,
+        note: {
+          userId
+        }
+      },
+      orderBy: {
+        createdAt: "desc"
+      }
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: revisions
+    });
+
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch revisions"
+    });
+  }
+};
 module.exports = {
   getAllNotes,
   createNote,
@@ -452,5 +489,5 @@ module.exports = {
    updateNote,
    deleteNote,createNoteLink,
    getOutgoingLinks,getBacklinks,
-   deleteNoteLink
+   deleteNoteLink,getNoteRevisions
 };
