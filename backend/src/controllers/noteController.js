@@ -415,11 +415,51 @@ const getBacklinks = async (req, res) => {
   }
 };
 
+const deleteNoteLink = async (req, res) => {
+  try {
+    const { noteId, targetNoteId } = req.params;
+    const { userId } = req.query;
+
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: "userId is required"
+      });
+    }
+
+    const result = await prisma.noteLink.deleteMany({
+      where: {
+        sourceNoteId: noteId,
+        targetNoteId,
+        userId
+      }
+    });
+
+    if (result.count === 0) {
+      return res.status(404).json({
+        success: false,
+        message: "Note link not found"
+      });
+    }
+
+    return res.status(200).json({
+      success: true,
+      message: "Note link deleted successfully"
+    });
+
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Failed to delete note link"
+    });
+  }
+};
 module.exports = {
   getAllNotes,
   createNote,
   getNoteById,
    updateNote,
    deleteNote,createNoteLink,
-   getOutgoingLinks,getBacklinks
+   getOutgoingLinks,getBacklinks,
+   deleteNoteLink
 };
