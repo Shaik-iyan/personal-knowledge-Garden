@@ -1,7 +1,7 @@
-const { validate: isUUID } = require("uuid");
-
+// UUID format validation for this CommonJS backend.
 const validateUUID = (id) => {
-  return isUUID(id);
+  return typeof id === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
 };
 
 module.exports = validateUUID;
