@@ -451,6 +451,104 @@ const getNoteRevisions = async (req, res) => {
   }
 };
 
+
+const getBFS = async (req, res) => {
+  try {
+    const { noteId } = req.params;
+    const { userId } = req.query;
+
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: "userId is required",
+      });
+    }
+
+    if (!validateUUID(noteId) || !validateUUID(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid ID format",
+      });
+    }
+
+    const startNote = await prisma.note.findFirst({
+      where: { id: noteId, userId },
+    });
+
+    if (!startNote) {
+      return res.status(404).json({
+        success: false,
+        message: "Starting note not found",
+      });
+    }
+
+    // Get all links belonging to this user
+    const links = await prisma.noteLink.findMany({
+      where: { userId },
+      select: {
+        sourceNoteId: true,
+        targetNoteId: true,
+      },
+    });
+
+    // Build adjacency list
+    const graph = {};
+
+    for (const link of links) {
+      if (!graph[link.sourceNoteId]) {
+        graph[link.sourceNoteId] = [];
+      }
+
+      graph[link.sourceNoteId].push(link.targetNoteId);
+    }
+
+    // BFS
+    const queue = [noteId];
+    const visited = new Set([noteId]);
+    const traversalOrder = [];
+
+    let index = 0;
+
+    while (index < queue.length) {
+      const currentNoteId = queue[index++];
+
+      if (currentNoteId !== noteId) {
+        traversalOrder.push(currentNoteId);
+      }
+
+      for (const neighbor of graph[currentNoteId] || []) {
+        if (!visited.has(neighbor)) {
+          visited.add(neighbor);
+          queue.push(neighbor);
+        }
+      }
+    }
+
+    const notes = await prisma.note.findMany({
+      where: {
+        id: { in: traversalOrder },
+        userId,
+      },
+    });
+
+    const noteMap = new Map(notes.map(note => [note.id, note]));
+
+    return res.status(200).json({
+      success: true,
+      data: traversalOrder.map(id => noteMap.get(id)).filter(Boolean),
+    });
+
+  } catch (error) {
+    console.error("BFS error:", error);
+
+    return res.status(500).json({
+      success: false,
+      message: "BFS traversal failed",
+    });
+  }
+};
+
+
 module.exports = {
   getAllNotes,
   createNote,
@@ -458,5 +556,5 @@ module.exports = {
    updateNote,
    deleteNote,createNoteLink,
    getOutgoingLinks,getBacklinks,
-   deleteNoteLink,getNoteRevisions
+   deleteNoteLink,getNoteRevisions,getBFS
 };
