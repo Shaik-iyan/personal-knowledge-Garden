@@ -22,6 +22,20 @@ const getAllNotes = async (req, res) => {
       });
     }
 
+    if (!validateUUID(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid user ID",
+      });
+    }
+
+    if (typeof q !== "string" || (tag !== undefined && typeof tag !== "string")) {
+      return res.status(400).json({
+        success: false,
+        message: "q and tag must be strings",
+      });
+    }
+
     // 3. Validate pagination
     const pageNumber = Number(page);
     const limitNumber = Number(limit);
@@ -46,7 +60,7 @@ const getAllNotes = async (req, res) => {
       updated: { updatedAt: "desc" },
     };
 
-    if (!sortOptions[sort]) {
+    if (!Object.prototype.hasOwnProperty.call(sortOptions, sort)) {
       return res.status(400).json({
         success: false,
         message: "Invalid sort option",
@@ -140,15 +154,34 @@ const createNote = async (req, res) => {
   try {
     const { userId, title, content } = req.body;
 
-    if (!userId || !title || !content) {
+    if (!userId || title === undefined || content === undefined) {
       return res.status(400).json({
         success: false,
         message: "userId, title and content are required",
       });
     }
 
+    if (!validateUUID(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid user ID",
+      });
+    }
+
+    if (
+      typeof title !== "string" ||
+      typeof content !== "string" ||
+      !title.trim() ||
+      !content.trim()
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Title and content must be non-empty strings",
+      });
+    }
+
     const note = await prisma.note.create({
-      data: { userId, title, content },
+      data: { userId, title: title.trim(), content: content.trim() },
     });
 
     return res.status(201).json({
