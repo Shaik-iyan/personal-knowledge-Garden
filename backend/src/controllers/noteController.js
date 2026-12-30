@@ -294,11 +294,63 @@ const deleteNote = async (req, res) => {
   }
 };
 
+const createNoteLink = async (req, res) => {
+  try {
+    const { noteId } = req.params;
+    const { targetNoteId, userId } = req.body;
+
+    if (!targetNoteId || !userId) {
+      return res.status(400).json({
+        success: false,
+        message: "targetNoteId and userId are required",
+      });
+    }
+
+    if (noteId === targetNoteId) {
+      return res.status(400).json({
+        success: false,
+        message: "A note cannot link to itself",
+      });
+    }
+
+    const link = await prisma.noteLink.create({
+      data: {
+        sourceNoteId: noteId,
+        targetNoteId,
+        userId,
+      },
+    });
+
+    return res.status(201).json({
+      success: true,
+      data: link,
+    });
+  } catch (error) {
+    if (error.code === "P2002") {
+      return res.status(409).json({
+        success: false,
+        message: "This note link already exists",
+      });
+    }
+
+    if (error.code === "P2003") {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid note or user relationship",
+      });
+    }
+
+    return res.status(500).json({
+      success: false,
+      message: "Failed to create note link",
+    });
+  }
+};
 
 module.exports = {
   getAllNotes,
   createNote,
   getNoteById,
    updateNote,
-   deleteNote
+   deleteNote,createNoteLink
 };
