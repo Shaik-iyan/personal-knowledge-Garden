@@ -381,11 +381,45 @@ const getOutgoingLinks = async (req, res) => {
   }
 };
 
+const getBacklinks = async (req, res) => {
+  try {
+    const { noteId } = req.params;
+    const { userId } = req.query;
+
+    if (!userId) {
+      return res.status(400).json({
+        success: false,
+        message: "userId is required",
+      });
+    }
+
+    const links = await prisma.noteLink.findMany({
+      where: {
+        targetNoteId: noteId,
+        userId,
+      },
+      include: {
+        source: true,
+      },
+    });
+
+    return res.status(200).json({
+      success: true,
+      data: links,
+    });
+  } catch (error) {
+    return res.status(500).json({
+      success: false,
+      message: "Failed to fetch backlinks",
+    });
+  }
+};
+
 module.exports = {
   getAllNotes,
   createNote,
   getNoteById,
    updateNote,
    deleteNote,createNoteLink,
-   getOutgoingLinks
+   getOutgoingLinks,getBacklinks
 };
