@@ -1,15 +1,11 @@
 
 const prisma = require("../config/prisma");
-<<<<<<< HEAD
-const validateUUID = require("../utils/validateUUID");
-=======
 
 const validateUUID = (id) => {
   return typeof id === "string" &&
     /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
 };
 
->>>>>>> 31ba389e4be95c96b7dd592b598d05d2a194ed60
 
 const getAllNotes = async (req, res) => {
   try {
