@@ -197,24 +197,10 @@ const updateNote = async (req, res) => {
     const { id } = req.params;
     const { title, content } = req.body;
 
-    // At least one field must be provided
     if (title === undefined && content === undefined) {
       return res.status(400).json({
         success: false,
-        message: "Provide title or content to update",
-      });
-    }
-
-    // Validate provided fields
-    if (
-      (title !== undefined &&
-        (typeof title !== "string" || !title.trim())) ||
-      (content !== undefined &&
-        (typeof content !== "string" || !content.trim()))
-    ) {
-      return res.status(400).json({
-        success: false,
-        message: "Title and content must be non-empty strings",
+        message: "Provide title or content to update"
       });
     }
 
@@ -223,36 +209,41 @@ const updateNote = async (req, res) => {
     if (title !== undefined) data.title = title.trim();
     if (content !== undefined) data.content = content.trim();
 
-    const updatedNote = await prisma.note.update({
-      where: { id },
-      data,
+    const existingNote = await prisma.note.findUnique({
+      where: { id }
+    });
+
+    if (!existingNote) {
+      return res.status(404).json({
+        success: false,
+        message: "Note not found"
+      });
+    }
+
+    const updatedNote = await prisma.$transaction(async (tx) => {
+      await tx.revision.create({
+        data: {
+          noteId: id,
+          content: existingNote.content
+        }
+      });
+
+      return tx.note.update({
+        where: { id },
+        data
+      });
     });
 
     return res.status(200).json({
       success: true,
       message: "Note updated successfully",
-      data: updatedNote,
+      data: updatedNote
     });
+
   } catch (error) {
-    console.error("Update note error:", error);
-
-    if (error.code === "P2025") {
-      return res.status(404).json({
-        success: false,
-        message: "Note not found",
-      });
-    }
-
-    if (error.code === "P2023") {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid note ID",
-      });
-    }
-
     return res.status(500).json({
       success: false,
-      message: "Failed to update note",
+      message: "Failed to update note"
     });
   }
 };
