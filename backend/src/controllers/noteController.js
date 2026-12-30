@@ -1,6 +1,6 @@
 
 const prisma = require("../config/prisma");
-
+const validateUUID = require("../utils/validateUUID");
 
 const getAllNotes = async (req, res) => {
   try {
@@ -297,6 +297,19 @@ const createNoteLink = async (req, res) => {
       });
     }
 
+    // 1. Validate UUIDs first
+    if (
+      !validateUUID(noteId) ||
+      !validateUUID(targetNoteId) ||
+      !validateUUID(userId)
+    ) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid ID format",
+      });
+    }
+
+    // 2. Prevent self-linking
     if (noteId === targetNoteId) {
       return res.status(400).json({
         success: false,
@@ -304,6 +317,7 @@ const createNoteLink = async (req, res) => {
       });
     }
 
+    // 3. Create relationship
     const link = await prisma.noteLink.create({
       data: {
         sourceNoteId: noteId,
