@@ -1,6 +1,15 @@
 
 const prisma = require("../config/prisma");
+<<<<<<< HEAD
 const validateUUID = require("../utils/validateUUID");
+=======
+
+const validateUUID = (id) => {
+  return typeof id === "string" &&
+    /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i.test(id);
+};
+
+>>>>>>> 31ba389e4be95c96b7dd592b598d05d2a194ed60
 
 const getAllNotes = async (req, res) => {
   try {
@@ -297,19 +306,13 @@ const createNoteLink = async (req, res) => {
       });
     }
 
-    // 1. Validate UUIDs first
-    if (
-      !validateUUID(noteId) ||
-      !validateUUID(targetNoteId) ||
-      !validateUUID(userId)
-    ) {
+    if (!validateUUID(noteId) || !validateUUID(targetNoteId) || !validateUUID(userId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid ID format",
       });
     }
 
-    // 2. Prevent self-linking
     if (noteId === targetNoteId) {
       return res.status(400).json({
         success: false,
@@ -364,6 +367,24 @@ const getOutgoingLinks = async (req, res) => {
       });
     }
 
+    if (!validateUUID(noteId) || !validateUUID(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid ID format",
+      });
+    }
+
+    const note = await prisma.note.findFirst({
+      where: { id: noteId, userId },
+    });
+
+    if (!note) {
+      return res.status(404).json({
+        success: false,
+        message: "Note not found",
+      });
+    }
+
     const links = await prisma.noteLink.findMany({
       where: {
         sourceNoteId: noteId,
@@ -395,6 +416,24 @@ const getBacklinks = async (req, res) => {
       return res.status(400).json({
         success: false,
         message: "userId is required",
+      });
+    }
+
+    if (!validateUUID(noteId) || !validateUUID(userId)) {
+      return res.status(400).json({
+        success: false,
+        message: "Invalid ID format",
+      });
+    }
+
+    const note = await prisma.note.findFirst({
+      where: { id: noteId, userId },
+    });
+
+    if (!note) {
+      return res.status(404).json({
+        success: false,
+        message: "Note not found",
       });
     }
 
