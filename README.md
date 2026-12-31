@@ -37,4 +37,7 @@ Self-links are rejected by the API and by the database check constraint. The
 `note_links` primary key on `(source_note_id, target_note_id)` prevents duplicate
 directed links, including concurrent duplicate requests. Composite foreign keys
 enforce that both endpoints belong to the link's user; deleting either note
-cascades to its links.
+cascades to its links. The API validates required UUIDs, then checks ownership and
+creates the link in one Prisma transaction. Invalid input returns `400`, missing
+or unowned notes return `404`, duplicate links return `409`, and unexpected
+database failures are logged and return a generic `500` response.

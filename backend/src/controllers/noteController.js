@@ -258,8 +258,8 @@ const deleteNote = async (req, res) => {
 
 const createNoteLink = async (req, res) => {
   try {
-    const { noteId } = req.params;
-    const { targetNoteId, userId } = req.body;
+    const { noteId } = req.params || {};
+    const { targetNoteId, userId } = req.body || {};
 
     if (!targetNoteId || !userId) {
       return res.status(400).json({
@@ -275,37 +275,40 @@ const createNoteLink = async (req, res) => {
       });
     }
 
-    if (noteId === targetNoteId) {
+    if (noteId.toLowerCase() === targetNoteId.toLowerCase()) {
       return res.status(400).json({
         success: false,
         message: "A note cannot link to itself",
       });
     }
 
-    // Confirm both endpoints belong to this user before writing the edge.
-    const ownedNotes = await prisma.note.findMany({
-      where: {
-        id: { in: [noteId, targetNoteId] },
-        userId,
-      },
-      select: { id: true },
+    // Validate ownership and create the edge as one database transaction.
+    const link = await prisma.$transaction(async (tx) => {
+      const ownedNotes = await tx.note.findMany({
+        where: {
+          id: { in: [noteId, targetNoteId] },
+          userId,
+        },
+        select: { id: true },
+      });
+
+      if (ownedNotes.length !== 2) return null;
+
+      return tx.noteLink.create({
+        data: {
+          sourceNoteId: noteId,
+          targetNoteId,
+          userId,
+        },
+      });
     });
 
-    if (ownedNotes.length !== 2) {
+    if (!link) {
       return res.status(404).json({
         success: false,
         message: "Source or target note not found",
       });
     }
-
-    // The database primary key remains the race-safe duplicate guard.
-    const link = await prisma.noteLink.create({
-      data: {
-        sourceNoteId: noteId,
-        targetNoteId,
-        userId,
-      },
-    });
 
     return res.status(201).json({
       success: true,
@@ -326,6 +329,7 @@ const createNoteLink = async (req, res) => {
       });
     }
 
+    console.error("Create note link error:", error);
     return res.status(500).json({
       success: false,
       message: "Failed to create note link",
