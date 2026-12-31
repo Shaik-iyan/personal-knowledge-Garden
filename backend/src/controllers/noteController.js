@@ -1,6 +1,11 @@
 
 const prisma = require("../config/prisma");
 const validateUUID = require("../utils/validateUUID");
+const {
+  buildAdjacencyList,
+  breadthFirstTraversal,
+  depthFirstTraversal,
+} = require("../utils/graphEngine");
 
 const getAllNotes = async (req, res) => {
   try {
@@ -452,7 +457,7 @@ const getNoteRevisions = async (req, res) => {
 };
 
 
-const getBFS = async (req, res) => {
+const traverseNotes = (algorithm) => async (req, res) => {
   try {
     const { noteId } = req.params;
     const { userId } = req.query;
@@ -491,38 +496,8 @@ const getBFS = async (req, res) => {
       },
     });
 
-    // Build adjacency list
-    const graph = {};
-
-    for (const link of links) {
-      if (!graph[link.sourceNoteId]) {
-        graph[link.sourceNoteId] = [];
-      }
-
-      graph[link.sourceNoteId].push(link.targetNoteId);
-    }
-
-    // BFS
-    const queue = [noteId];
-    const visited = new Set([noteId]);
-    const traversalOrder = [];
-
-    let index = 0;
-
-    while (index < queue.length) {
-      const currentNoteId = queue[index++];
-
-      if (currentNoteId !== noteId) {
-        traversalOrder.push(currentNoteId);
-      }
-
-      for (const neighbor of graph[currentNoteId] || []) {
-        if (!visited.has(neighbor)) {
-          visited.add(neighbor);
-          queue.push(neighbor);
-        }
-      }
-    }
+    const graph = buildAdjacencyList(links);
+    const traversalOrder = algorithm(graph, noteId);
 
     const notes = await prisma.note.findMany({
       where: {
@@ -539,14 +514,17 @@ const getBFS = async (req, res) => {
     });
 
   } catch (error) {
-    console.error("BFS error:", error);
+    console.error("Graph traversal error:", error);
 
     return res.status(500).json({
       success: false,
-      message: "BFS traversal failed",
+      message: "Graph traversal failed",
     });
   }
 };
+
+const getBFS = traverseNotes(breadthFirstTraversal);
+const getDFS = traverseNotes(depthFirstTraversal);
 
 
 module.exports = {
@@ -556,5 +534,5 @@ module.exports = {
    updateNote,
    deleteNote,createNoteLink,
    getOutgoingLinks,getBacklinks,
-   deleteNoteLink,getNoteRevisions,getBFS
+   deleteNoteLink,getNoteRevisions,getBFS,getDFS
 };

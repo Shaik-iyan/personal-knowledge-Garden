@@ -10,7 +10,7 @@ const {
    deleteNote,
     createNoteLink,getOutgoingLinks,
     getBacklinks,deleteNoteLink,getNoteRevisions,
-    getBFS
+    getBFS,getDFS
 } = require("../controllers/noteController");
 const { assignTagToNote,removeTagFromNote } = require("../controllers/tagController");
 
@@ -22,6 +22,7 @@ router.get("/:noteId/backlinks", getBacklinks);
 router.delete("/:noteId/links/:targetNoteId", deleteNoteLink);
 router.get("/:noteId/revisions", getNoteRevisions);
 router.get("/:noteId/traverse/bfs", getBFS);
+router.get("/:noteId/traverse/dfs", getDFS);
 
 router.get("/", getAllNotes);
 router.post("/", createNote);

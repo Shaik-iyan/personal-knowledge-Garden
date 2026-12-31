@@ -20,3 +20,14 @@ If `.env` already exists, keep it and update its connection string as needed. Us
 The models live in `prisma/schema.prisma`. The initial SQL migration is in `prisma/migrations/`. Composite foreign keys prevent notes from being tagged or linked across users. SQL checks prohibit self-links and negative webhook attempt counts.
 
 Application code must enforce access permissions, hash passwords and protect webhook secrets.
+
+## Note graph traversal
+
+Notes are vertices and `NoteLink` rows are directed edges. Traversals include only notes
+reachable from the starting note and omit the starting note from the returned `data` list.
+Pass the owning user's UUID as `userId`:
+
+- `GET /notes/:noteId/traverse/bfs?userId=<uuid>` visits nearest linked notes first.
+- `GET /notes/:noteId/traverse/dfs?userId=<uuid>` follows each link path before backtracking.
+
+Both endpoints return `{ success: true, data: [...] }`, with note records in traversal order.
