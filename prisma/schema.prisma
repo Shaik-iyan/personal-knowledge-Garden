@@ -71,6 +71,8 @@ model NoteTag {
 }
 
 model NoteLink {
+  // The directed pair is unique; composite relations below require both notes
+  // and the link's userId to belong to the same user.
   sourceNoteId String @map("source_note_id") @db.Uuid
   targetNoteId String @map("target_note_id") @db.Uuid
   userId       String @map("user_id") @db.Uuid

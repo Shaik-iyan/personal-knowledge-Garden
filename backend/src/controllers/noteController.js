@@ -282,7 +282,23 @@ const createNoteLink = async (req, res) => {
       });
     }
 
-    // 3. Create relationship
+    // Confirm both endpoints belong to this user before writing the edge.
+    const ownedNotes = await prisma.note.findMany({
+      where: {
+        id: { in: [noteId, targetNoteId] },
+        userId,
+      },
+      select: { id: true },
+    });
+
+    if (ownedNotes.length !== 2) {
+      return res.status(404).json({
+        success: false,
+        message: "Source or target note not found",
+      });
+    }
+
+    // The database primary key remains the race-safe duplicate guard.
     const link = await prisma.noteLink.create({
       data: {
         sourceNoteId: noteId,
@@ -304,9 +320,9 @@ const createNoteLink = async (req, res) => {
     }
 
     if (error.code === "P2003") {
-      return res.status(400).json({
+      return res.status(404).json({
         success: false,
-        message: "Invalid note or user relationship",
+        message: "Source or target note not found",
       });
     }
 

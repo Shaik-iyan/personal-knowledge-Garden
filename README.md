@@ -31,3 +31,10 @@ Pass the owning user's UUID as `userId`:
 - `GET /notes/:noteId/traverse/dfs?userId=<uuid>` follows each link path before backtracking.
 
 Both endpoints return `{ success: true, data: [...] }`, with note records in traversal order.
+
+Link creation validates the source and target notes under the supplied `userId`.
+Self-links are rejected by the API and by the database check constraint. The
+`note_links` primary key on `(source_note_id, target_note_id)` prevents duplicate
+directed links, including concurrent duplicate requests. Composite foreign keys
+enforce that both endpoints belong to the link's user; deleting either note
+cascades to its links.
