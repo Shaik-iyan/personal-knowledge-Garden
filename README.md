@@ -29,6 +29,8 @@ then sign in with `POST /api/auth/login` using `{ "email", "password" }`. Both r
 15-minute bearer access token. Send it on every note or tag request as
 `Authorization: Bearer <accessToken>`. Registration requires a 12-128 character password.
 Passwords are stored as salted scrypt hashes; the signing secret must be at least 32 bytes.
+Registration is limited to 5 requests per client IP per hour, and login to 10 per client IP
+per 15 minutes (in-memory limits for a single API process).
 
 All note and tag routes require a valid token. Their owner ID comes from the verified token,
 so `userId` in a body or query cannot grant access to another user's data. Missing, invalid,
