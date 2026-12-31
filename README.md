@@ -7,7 +7,8 @@ Prisma models for PostgreSQL, covering users, notes, tags, note tags, directed n
 ```powershell
 npm install
 Copy-Item .env.example .env
-# Set DATABASE_URL in .env to your PostgreSQL database.
+# Set DATABASE_URL and ACCESS_TOKEN_SECRET in .env.
+# Generate ACCESS_TOKEN_SECRET with: node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
 npm run db:validate
 npm run db:generate
 npm run db:migrate
@@ -20,6 +21,20 @@ If `.env` already exists, keep it and update its connection string as needed. Us
 The models live in `prisma/schema.prisma`. The initial SQL migration is in `prisma/migrations/`. Composite foreign keys prevent notes from being tagged or linked across users. SQL checks prohibit self-links and negative webhook attempt counts.
 
 Application code must enforce access permissions, hash passwords and protect webhook secrets.
+
+## Authentication and authorization
+
+Create an account with `POST /api/auth/register` using `{ "name", "email", "password" }`,
+then sign in with `POST /api/auth/login` using `{ "email", "password" }`. Both return a
+15-minute bearer access token. Send it on every note or tag request as
+`Authorization: Bearer <accessToken>`. Registration requires a 12-128 character password.
+Passwords are stored as salted scrypt hashes; the signing secret must be at least 32 bytes.
+
+All note and tag routes require a valid token. Their owner ID comes from the verified token,
+so `userId` in a body or query cannot grant access to another user's data. Missing, invalid,
+and expired tokens receive `401`. Use HTTPS in deployment and keep `ACCESS_TOKEN_SECRET`
+outside source control. Access tokens are short lived and are not currently revocable before
+expiration; users can log in again after expiration.
 
 ## Note graph traversal
 

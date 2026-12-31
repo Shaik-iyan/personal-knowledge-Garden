@@ -1,19 +1,19 @@
 
 const prisma = require("../config/prisma");
+const validateUUID = require("../utils/validateUUID");
 
 const createTag = async (req, res) => {
   try {
-    const { userId, name } = req.body;
+    const { name } = req.body || {};
+    const userId = req.user.id;
 
     if (
-      typeof userId !== "string" ||
       typeof name !== "string" ||
-      !userId.trim() ||
       !name.trim()
     ) {
       return res.status(400).json({
         success: false,
-        message: "Valid userId and tag name are required",
+        message: "A valid tag name is required",
       });
     }
 
@@ -48,19 +48,10 @@ const createTag = async (req, res) => {
 
 const getAllTags = async (req, res) => {
   try {
-    const { userId } = req.query;
-
-    if (typeof userId !== "string" || !userId.trim()) {
-      return res.status(400).json({
-        success: false,
-        message: "userId is required",
-      });
-    }
+    const userId = req.user.id;
 
     const tags = await prisma.tag.findMany({
-      where: {
-        userId: userId.trim(),
-      },
+      where: { userId },
       orderBy: {
         name: "asc",
       },
@@ -83,13 +74,17 @@ const getAllTags = async (req, res) => {
 const assignTagToNote = async (req, res) => {
   try {
     const { noteId } = req.params;
-    const { tagId, userId } = req.body;
+    const { tagId } = req.body || {};
+    const userId = req.user.id;
 
-    if (!noteId || !tagId || !userId) {
+    if (!tagId) {
       return res.status(400).json({
         success: false,
-        message: "noteId, tagId and userId are required",
+        message: "tagId is required",
       });
+    }
+    if (!validateUUID(noteId) || !validateUUID(tagId)) {
+      return res.status(400).json({ success: false, message: "Invalid note or tag ID" });
     }
 
     const assignment = await prisma.noteTag.create({
@@ -114,9 +109,9 @@ const assignTagToNote = async (req, res) => {
     }
 
     if (error.code === "P2003") {
-      return res.status(400).json({
+      return res.status(404).json({
         success: false,
-        message: "Invalid note, tag or user relationship",
+        message: "Note or tag not found",
       });
     }
 
@@ -132,22 +127,19 @@ const assignTagToNote = async (req, res) => {
 const removeTagFromNote = async (req, res) => {
   try {
     const { noteId, tagId } = req.params;
+    const userId = req.user.id;
 
-    if (!noteId || !tagId) {
+    if (!validateUUID(noteId) || !validateUUID(tagId)) {
       return res.status(400).json({
         success: false,
-        message: "noteId and tagId are required",
+        message: "Invalid note or tag ID",
       });
     }
 
-    await prisma.noteTag.delete({
-      where: {
-        noteId_tagId: {
-          noteId,
-          tagId,
-        },
-      },
-    });
+    const result = await prisma.noteTag.deleteMany({ where: { noteId, tagId, userId } });
+    if (result.count === 0) {
+      return res.status(404).json({ success: false, message: "Tag assignment not found" });
+    }
 
     return res.status(200).json({
       success: true,
@@ -174,25 +166,24 @@ const removeTagFromNote = async (req, res) => {
 const renameTag = async (req, res) => {
   try {
     const { tagId } = req.params;
-    const { userId, name } = req.body;
+    const { name } = req.body || {};
+    const userId = req.user.id;
 
     if (
-      !tagId ||
-      typeof userId !== "string" ||
+      !validateUUID(tagId) ||
       typeof name !== "string" ||
-      !userId.trim() ||
       !name.trim()
     ) {
       return res.status(400).json({
         success: false,
-        message: "Valid tagId, userId and name are required",
+        message: "Valid tagId and name are required",
       });
     }
 
     const updated = await prisma.tag.updateMany({
       where: {
         id: tagId,
-        userId: userId.trim(),
+        userId,
       },
       data: {
         name: name.trim(),
@@ -209,7 +200,7 @@ const renameTag = async (req, res) => {
     const tag = await prisma.tag.findFirst({
       where: {
         id: tagId,
-        userId: userId.trim(),
+        userId,
       },
     });
 

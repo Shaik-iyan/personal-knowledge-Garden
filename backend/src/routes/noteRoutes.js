@@ -1,6 +1,7 @@
 
 const express = require("express");
 const router = express.Router();
+const requireAuth = require("../middleware/requireAuth");
 
 const {
   getAllNotes,
@@ -13,6 +14,8 @@ const {
     getBFS,getDFS
 } = require("../controllers/noteController");
 const { assignTagToNote,removeTagFromNote } = require("../controllers/tagController");
+
+router.use(requireAuth);
 
 router.post("/:noteId/tags", assignTagToNote);
 router.delete("/:noteId/tags/:tagId", removeTagFromNote);

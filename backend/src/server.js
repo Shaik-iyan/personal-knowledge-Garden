@@ -2,8 +2,14 @@ const express = require("express");
 const cors = require("cors");
 require("dotenv").config();
 
+if (Buffer.byteLength(process.env.ACCESS_TOKEN_SECRET || "") < 32 ||
+    process.env.ACCESS_TOKEN_SECRET.includes("replace-this")) {
+  throw new Error("ACCESS_TOKEN_SECRET must be set to at least 32 bytes before starting the API");
+}
+
 const noteRoutes = require("./routes/noteRoutes");
 const tagRoutes = require("./routes/tagRoutes");
+const authRoutes = require("./routes/authRoutes");
 const app = express();
 
 app.use(cors());
@@ -15,6 +21,7 @@ app.get("/", (req, res) => {
   });
 });
 
+app.use("/api/auth", authRoutes);
 app.use("/api/notes", noteRoutes);
 app.use("/api/tags", tagRoutes);
 

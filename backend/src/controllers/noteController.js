@@ -16,23 +16,8 @@ const getAllNotes = async (req, res) => {
       q = "",
       tag,
       sort = "newest",
-      userId,
     } = req.query;
-
-    // 2. Validate required user ID
-    if (!userId) {
-      return res.status(400).json({
-        success: false,
-        message: "userId is required",
-      });
-    }
-
-    if (!validateUUID(userId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid user ID",
-      });
-    }
+    const userId = req.user.id;
 
     if (typeof q !== "string" || (tag !== undefined && typeof tag !== "string")) {
       return res.status(400).json({
@@ -157,19 +142,13 @@ const getAllNotes = async (req, res) => {
 
 const createNote = async (req, res) => {
   try {
-    const { userId, title, content } = req.body;
+    const { title, content } = req.body || {};
+    const userId = req.user.id;
 
-    if (!userId || title === undefined || content === undefined) {
+    if (title === undefined || content === undefined) {
       return res.status(400).json({
         success: false,
-        message: "userId, title and content are required",
-      });
-    }
-
-    if (!validateUUID(userId)) {
-      return res.status(400).json({
-        success: false,
-        message: "Invalid user ID",
+        message: "title and content are required",
       });
     }
 
@@ -205,8 +184,9 @@ const createNote = async (req, res) => {
 const getNoteById = async (req, res) => {
   try {
     const { id } = req.params;
+    const userId = req.user.id;
     if (!validateUUID(id)) return res.status(400).json({ success: false, message: "Invalid note ID" });
-    const note = await prisma.note.findUnique({ where: { id } });
+    const note = await prisma.note.findFirst({ where: { id, userId } });
     if (!note) return res.status(404).json({ success: false, message: "Note not found" });
     return res.status(200).json({ success: true, data: note });
   } catch (error) {
@@ -218,7 +198,8 @@ const getNoteById = async (req, res) => {
 const updateNote = async (req, res) => {
   try {
     const { id } = req.params;
-    const { title, content } = req.body;
+    const { title, content } = req.body || {};
+    const userId = req.user.id;
     if (!validateUUID(id)) return res.status(400).json({ success: false, message: "Invalid note ID" });
     if (title === undefined && content === undefined) {
       return res.status(400).json({ success: false, message: "Provide title or content to update" });
@@ -230,12 +211,13 @@ const updateNote = async (req, res) => {
     const data = {};
     if (title !== undefined) data.title = title.trim();
     if (content !== undefined) data.content = content.trim();
-    const existingNote = await prisma.note.findUnique({ where: { id } });
-    if (!existingNote) return res.status(404).json({ success: false, message: "Note not found" });
     const updatedNote = await prisma.$transaction(async (tx) => {
+      const existingNote = await tx.note.findFirst({ where: { id, userId } });
+      if (!existingNote) return null;
       await tx.revision.create({ data: { noteId: id, content: existingNote.content } });
       return tx.note.update({ where: { id }, data });
     });
+    if (!updatedNote) return res.status(404).json({ success: false, message: "Note not found" });
     return res.status(200).json({ success: true, message: "Note updated successfully", data: updatedNote });
   } catch (error) {
     console.error("Update note error:", error);
@@ -246,8 +228,10 @@ const updateNote = async (req, res) => {
 const deleteNote = async (req, res) => {
   try {
     const { id } = req.params;
+    const userId = req.user.id;
     if (!validateUUID(id)) return res.status(400).json({ success: false, message: "Invalid note ID" });
-    await prisma.note.delete({ where: { id } });
+    const result = await prisma.note.deleteMany({ where: { id, userId } });
+    if (result.count === 0) return res.status(404).json({ success: false, message: "Note not found" });
     return res.status(200).json({ success: true, message: "Note deleted successfully" });
   } catch (error) {
     console.error("Delete note error:", error);
@@ -259,16 +243,17 @@ const deleteNote = async (req, res) => {
 const createNoteLink = async (req, res) => {
   try {
     const { noteId } = req.params || {};
-    const { targetNoteId, userId } = req.body || {};
+    const { targetNoteId } = req.body || {};
+    const userId = req.user.id;
 
-    if (!targetNoteId || !userId) {
+    if (!targetNoteId) {
       return res.status(400).json({
         success: false,
-        message: "targetNoteId and userId are required",
+        message: "targetNoteId is required",
       });
     }
 
-    if (!validateUUID(noteId) || !validateUUID(targetNoteId) || !validateUUID(userId)) {
+    if (!validateUUID(noteId) || !validateUUID(targetNoteId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid ID format",
@@ -340,16 +325,9 @@ const createNoteLink = async (req, res) => {
 const getOutgoingLinks = async (req, res) => {
   try {
     const { noteId } = req.params;
-    const { userId } = req.query;
+    const userId = req.user.id;
 
-    if (!userId) {
-      return res.status(400).json({
-        success: false,
-        message: "userId is required",
-      });
-    }
-
-    if (!validateUUID(noteId) || !validateUUID(userId)) {
+    if (!validateUUID(noteId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid ID format",
@@ -392,16 +370,9 @@ const getOutgoingLinks = async (req, res) => {
 const getBacklinks = async (req, res) => {
   try {
     const { noteId } = req.params;
-    const { userId } = req.query;
+    const userId = req.user.id;
 
-    if (!userId) {
-      return res.status(400).json({
-        success: false,
-        message: "userId is required",
-      });
-    }
-
-    if (!validateUUID(noteId) || !validateUUID(userId)) {
+    if (!validateUUID(noteId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid ID format",
@@ -444,9 +415,8 @@ const getBacklinks = async (req, res) => {
 const deleteNoteLink = async (req, res) => {
   try {
     const { noteId, targetNoteId } = req.params;
-    const { userId } = req.query;
-    if (!userId) return res.status(400).json({ success: false, message: "userId is required" });
-    if (!validateUUID(noteId) || !validateUUID(targetNoteId) || !validateUUID(userId)) {
+    const userId = req.user.id;
+    if (!validateUUID(noteId) || !validateUUID(targetNoteId)) {
       return res.status(400).json({ success: false, message: "Invalid ID format" });
     }
     const result = await prisma.noteLink.deleteMany({ where: { sourceNoteId: noteId, targetNoteId, userId } });
@@ -461,9 +431,8 @@ const deleteNoteLink = async (req, res) => {
 const getNoteRevisions = async (req, res) => {
   try {
     const { noteId } = req.params;
-    const { userId } = req.query;
-    if (!userId) return res.status(400).json({ success: false, message: "userId is required" });
-    if (!validateUUID(noteId) || !validateUUID(userId)) {
+    const userId = req.user.id;
+    if (!validateUUID(noteId)) {
       return res.status(400).json({ success: false, message: "Invalid ID format" });
     }
     const note = await prisma.note.findFirst({ where: { id: noteId, userId }, select: { id: true } });
@@ -480,16 +449,9 @@ const getNoteRevisions = async (req, res) => {
 const traverseNotes = (algorithm) => async (req, res) => {
   try {
     const { noteId } = req.params;
-    const { userId } = req.query;
+    const userId = req.user.id;
 
-    if (!userId) {
-      return res.status(400).json({
-        success: false,
-        message: "userId is required",
-      });
-    }
-
-    if (!validateUUID(noteId) || !validateUUID(userId)) {
+    if (!validateUUID(noteId)) {
       return res.status(400).json({
         success: false,
         message: "Invalid ID format",
