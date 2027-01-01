@@ -32,6 +32,28 @@ Passwords are stored as salted scrypt hashes; the signing secret must be at leas
 Registration is limited to 5 requests per client IP per hour, and login to 10 per client IP
 per 15 minutes (in-memory limits for a single API process).
 
+Authenticated note and tag endpoints allow 120 requests per client IP per minute. Graph
+traversal endpoints allow 12 requests per client IP per minute because they process many
+links. These limits use in-memory buckets per API process; deployments with multiple API
+instances should use a shared rate-limit store so the budget applies across instances.
+
+## Query performance
+
+`GET /api/notes` keeps its page-based response and also supports keyset pagination with a
+`cursor` query parameter. The first request can use `?limit=20&sort=newest`; pass the
+returned `pagination.nextCursor` as `cursor` to fetch the next batch. Cursor mode does not
+run a total-count query and returns `hasNextPage` and `nextCursor` instead of total pages.
+It supports the `newest`, `oldest`, and `updated` sort modes. Page mode remains available
+for clients that need totals, though deep page numbers require PostgreSQL to skip earlier
+matches.
+
+The query migration adds B-tree indexes for per-user chronological note lists and outgoing
+link lookups, plus PostgreSQL `pg_trgm` GIN indexes for case-insensitive substring search
+across note titles and content. Apply it with `npm run db:deploy` in deployments (or
+`npm run db:migrate` during local development). The database role needs permission to
+install `pg_trgm` the first time; if the extension is already enabled, the migration can
+create the indexes normally.
+
 All note and tag routes require a valid token. Their owner ID comes from the verified token,
 so `userId` in a body or query cannot grant access to another user's data. Missing, invalid,
 and expired tokens receive `401`. Use HTTPS in deployment and keep `ACCESS_TOKEN_SECRET`

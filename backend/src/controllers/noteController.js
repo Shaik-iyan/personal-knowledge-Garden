@@ -16,6 +16,7 @@ const getAllNotes = async (req, res) => {
       q = "",
       tag,
       sort = "newest",
+      cursor,
     } = req.query;
     const userId = req.user.id;
 
@@ -57,7 +58,7 @@ const getAllNotes = async (req, res) => {
       });
     }
 
-    // 5. Build database filters
+    // Build the tenant-scoped filter once so the list and count use identical criteria.
     const where = {
       userId,
       ...(q.trim() && {
@@ -91,43 +92,51 @@ const getAllNotes = async (req, res) => {
       }),
     };
 
-    // 6. Calculate pagination
+    const orderField = sort === "updated" ? "updatedAt" : "createdAt";
+    const direction = sort === "oldest" ? "asc" : "desc";
+    const orderBy = [{ [orderField]: direction }, { id: direction }];
+    const include = { tags: { include: { tag: true } } };
+
+    // Cursor mode uses a timestamp/id keyset, so later pages don't scan and discard
+    // all earlier rows as OFFSET pagination does. Legacy page mode stays supported.
+    if (cursor !== undefined) {
+      if (typeof cursor !== "string" || cursor.length > 128) {
+        return res.status(400).json({ success: false, message: "Invalid cursor" });
+      }
+      let anchor;
+      try {
+        const decoded = Buffer.from(cursor, "base64url").toString("utf8").split("|");
+        if (decoded.length !== 2 || !validateUUID(decoded[1]) || !Number.isFinite(Date.parse(decoded[0]))) throw new Error("bad cursor");
+        anchor = { time: new Date(decoded[0]), id: decoded[1] };
+      } catch {
+        return res.status(400).json({ success: false, message: "Invalid cursor" });
+      }
+      const comparison = direction === "asc" ? "gt" : "lt";
+      const timestamp = { [comparison]: anchor.time };
+      where.AND = [
+        ...(where.AND || []),
+        { OR: [{ [orderField]: timestamp }, { [orderField]: anchor.time, id: { [comparison]: anchor.id } }] },
+      ];
+      const rows = await prisma.note.findMany({ where, take: limitNumber + 1, orderBy, include });
+      const hasNextPage = rows.length > limitNumber;
+      const notes = rows.slice(0, limitNumber);
+      const last = notes[notes.length - 1];
+      const nextCursor = hasNextPage && last
+        ? Buffer.from(`${last[orderField].toISOString()}|${last.id}`).toString("base64url")
+        : null;
+      return res.status(200).json({ success: true, data: notes, pagination: { limit: limitNumber, hasNextPage, nextCursor } });
+    }
+
     const skip = (pageNumber - 1) * limitNumber;
-
-    // 7. Fetch notes and total count
     const [notes, total] = await Promise.all([
-      prisma.note.findMany({
-        where,
-        skip,
-        take: limitNumber,
-        orderBy: sortOptions[sort],
-        include: {
-          tags: {
-            include: {
-              tag: true,
-            },
-          },
-        },
-      }),
-
+      prisma.note.findMany({ where, skip, take: limitNumber, orderBy, include }),
       prisma.note.count({ where }),
     ]);
-
-    // 8. Pagination metadata
     const totalPages = Math.ceil(total / limitNumber);
-
-    return res.status(200).json({
-      success: true,
-      data: notes,
-      pagination: {
-        page: pageNumber,
-        limit: limitNumber,
-        total,
-        totalPages,
-        hasNextPage: pageNumber < totalPages,
-        hasPreviousPage: pageNumber > 1,
-      },
-    });
+    return res.status(200).json({ success: true, data: notes, pagination: {
+      page: pageNumber, limit: limitNumber, total, totalPages,
+      hasNextPage: pageNumber < totalPages, hasPreviousPage: pageNumber > 1,
+    } });
 
   } catch (error) {
     console.error("Get notes error:", error);

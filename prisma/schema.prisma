@@ -43,6 +43,8 @@ model Note {
 
   @@unique([id, userId])
   @@index([userId, updatedAt])
+  @@index([userId, updatedAt, id])
+  @@index([userId, createdAt, id])
   @@map("notes")
 }
 
@@ -80,6 +82,7 @@ model NoteLink {
   target       Note   @relation("LinkTarget", fields: [targetNoteId, userId], references: [id, userId], onDelete: Cascade)
 
   @@id([sourceNoteId, targetNoteId])
+  @@index([userId, sourceNoteId])
   @@index([targetNoteId, userId])
   @@map("note_links")
 }
