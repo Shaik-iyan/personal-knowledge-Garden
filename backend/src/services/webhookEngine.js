@@ -3,6 +3,7 @@ const { lookup: dnsLookup } = require("node:dns/promises");
 const { isIP } = require("node:net");
 const { createHmac } = require("node:crypto");
 const prisma = require("../config/prisma");
+const { decryptWebhookSecret, encryptWebhookSecret, getWebhookEncryptionKey } = require("../utils/webhookSecrets");
 
 const MAX_ATTEMPTS = 8;
 const BASE_RETRY_MS = 5_000;
@@ -30,7 +31,9 @@ const isBlockedAddress = (address) => {
   if (normalized.startsWith("::ffff:")) return isBlockedIPv4(normalized.slice(7));
   const firstHextet = Number.parseInt(normalized.split(":")[0] || "0", 16);
   return normalized === "::" || normalized === "::1" ||
-    firstHextet < 0x2000 || firstHextet > 0x3fff || normalized.startsWith("2001:db8:");
+    firstHextet < 0x2000 || firstHextet > 0x3fff ||
+    normalized.startsWith("2001:db8:") || normalized.startsWith("2001:0:") ||
+    normalized.startsWith("2002:") || normalized.startsWith("3fff:");
 };
 
 const resolvePublicEndpoint = async (endpoint, lookup = dnsLookup) => {
@@ -115,7 +118,8 @@ const createWebhookEngine = ({
       });
       if (!claimedEvent?.webhook) throw new Error("Webhook was removed before delivery");
       const { url, address } = await resolvePublicEndpoint(claimedEvent.webhook.endpoint, lookup);
-      const signed = buildSignedRequest(claimedEvent, claimedEvent.webhook, Math.floor(now().getTime() / 1000));
+      const webhook = { ...claimedEvent.webhook, secret: decryptWebhookSecret(claimedEvent.webhook.secret) };
+      const signed = buildSignedRequest(claimedEvent, webhook, Math.floor(now().getTime() / 1000));
       const response = await sendRequest({ url, address, headers: signed.headers, body: signed.body, timeoutMs: requestTimeoutMs });
       if (response.statusCode < 200 || response.statusCode >= 300) {
         throw new Error(`Webhook endpoint returned HTTP ${response.statusCode}`);
@@ -166,6 +170,20 @@ const createWebhookEngine = ({
   return { processBatch };
 };
 
+const encryptLegacyWebhookSecrets = async (db = prisma, key = getWebhookEncryptionKey()) => {
+  const webhooks = await db.webhook.findMany({ select: { id: true, secret: true } });
+  let encryptedCount = 0;
+  for (const webhook of webhooks) {
+    if (webhook.secret.startsWith("enc:v1:")) continue;
+    await db.webhook.update({
+      where: { id: webhook.id },
+      data: { secret: encryptWebhookSecret(webhook.secret, key) },
+    });
+    encryptedCount += 1;
+  }
+  return encryptedCount;
+};
+
 const startWebhookWorker = ({ intervalMs = 5_000, engine = createWebhookEngine() } = {}) => {
   let running = false;
   const tick = async () => {
@@ -189,6 +207,7 @@ module.exports = {
   buildSignedRequest,
   createWebhookEngine,
   isBlockedAddress,
+  encryptLegacyWebhookSecrets,
   resolvePublicEndpoint,
   startWebhookWorker,
 };

@@ -7,14 +7,14 @@ Prisma models for PostgreSQL, covering users, notes, tags, note tags, directed n
 ```powershell
 npm install
 Copy-Item .env.example .env
-# Set DATABASE_URL and ACCESS_TOKEN_SECRET in .env.
-# Generate ACCESS_TOKEN_SECRET with: node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
+# Set DATABASE_URL, ACCESS_TOKEN_SECRET, WEBHOOK_SECRET_ENCRYPTION_KEY, and CORS_ORIGINS in .env.
+# Generate each secret with: node -e "console.log(require('node:crypto').randomBytes(32).toString('base64url'))"
 npm run db:validate
 npm run db:generate
 npm run db:migrate
 ```
 
-If `.env` already exists, keep it and update its connection string as needed. Use `npm run db:deploy` to apply committed migrations in deployment environments.
+If `.env` already exists, keep it and update its connection string as needed. Use `npm run db:deploy` to apply committed migrations in deployment environments. Keep `WEBHOOK_SECRET_ENCRYPTION_KEY` backed up and stable; changing it makes encrypted webhook secrets unreadable. `CORS_ORIGINS` is a comma-separated allowlist; an empty value disables cross-origin browser access.
 
 ## Design
 
@@ -85,8 +85,8 @@ database failures are logged and return a generic `500` response.
 
 Successful note, note-link, and tag mutations write a `WebhookEvent` row for each matching webhook owned by the user in the same database transaction as the mutation. Event types are `note.created`, `note.updated`, `note.deleted`, `note.linked`, `note.unlinked`, `tag.created`, `tag.renamed`, `tag.assigned`, and `tag.removed`.
 
-Create a webhook with `POST /api/webhooks` and `{ "endpoint": "https://example.com/hook", "eventTypes": ["note.created"] }`; omit `eventTypes` or use `["*"]` to subscribe to all events. The generated 32-byte secret is returned only when the webhook is created. `GET /api/webhooks` lists the owner's endpoints and subscriptions without secrets, and `DELETE /api/webhooks/:webhookId` removes an endpoint and its queued events.
+Create a webhook with `POST /api/webhooks` and `{ "endpoint": "https://example.com/hook", "eventTypes": ["note.created"] }`; omit `eventTypes` or use `["*"]` to subscribe to all events. The generated 32-byte secret is returned only when the webhook is created and is encrypted at rest with AES-256-GCM. `GET /api/webhooks` lists the owner's endpoints and subscriptions without secrets, and `DELETE /api/webhooks/:webhookId` removes an endpoint and its queued events.
 
 The worker sends `POST` requests with a JSON body containing `id`, `type`, `createdAt`, and `data`. It includes `X-Webhook-Id`, `X-Webhook-Event`, `X-Webhook-Timestamp`, and `X-Webhook-Signature` headers. Verify the signature as `sha256=` plus the lowercase hex HMAC-SHA256 of `<timestamp>.<raw request body>` using the webhook secret. Respond with any `2xx` status to acknowledge delivery.
 
-Failed requests retry up to 8 total attempts with exponential backoff starting at 5 seconds and capped at 1 hour. Events become `FAILED` after the last attempt; the worker reclaims expired processing leases after 2 minutes. Delivery requires public HTTPS destinations and rejects private or local DNS resolutions. Apply the webhook delivery migration with `npm run db:deploy` before starting the updated API.
+Failed requests retry up to 8 total attempts with exponential backoff starting at 5 seconds and capped at 1 hour. Events become `FAILED` after the last attempt; the worker reclaims expired processing leases after 2 minutes. Delivery requires public HTTPS destinations and rejects private, local, and IPv6 tunnel addresses. Apply the webhook delivery migration with `npm run db:deploy` before starting the updated API.

@@ -1,6 +1,7 @@
 const test = require("node:test");
 const assert = require("node:assert/strict");
-const { createHmac } = require("node:crypto");
+const { createHmac, randomBytes } = require("node:crypto");
+process.env.WEBHOOK_SECRET_ENCRYPTION_KEY = randomBytes(32).toString("base64url");
 const {
   buildSignedRequest,
   createWebhookEngine,
@@ -116,6 +117,8 @@ test("private destination addresses are blocked", async () => {
   assert.equal(isBlockedAddress("10.2.3.4"), true);
   assert.equal(isBlockedAddress("100.64.0.1"), true);
   assert.equal(isBlockedAddress("::1"), true);
+  assert.equal(isBlockedAddress("2002:7f00:1::"), true);
+  assert.equal(isBlockedAddress("2001:0:4136:e378:8000:63bf:3fff:fdd2"), true);
   assert.equal(isBlockedAddress("93.184.216.34"), false);
   await assert.rejects(
     resolvePublicEndpoint("https://hooks.example.com", async () => [{ address: "192.168.1.10", family: 4 }]),

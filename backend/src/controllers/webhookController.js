@@ -3,6 +3,7 @@ const prisma = require("../config/prisma");
 const validateUUID = require("../utils/validateUUID");
 const { WEBHOOK_EVENT_TYPES } = require("../utils/webhookTypes");
 const { respondWithError } = require("../utils/httpErrors");
+const { encryptWebhookSecret } = require("../utils/webhookSecrets");
 
 const publicWebhook = ({ id, endpoint, eventTypes, createdAt }) => ({ id, endpoint, eventTypes, createdAt });
 
@@ -21,7 +22,7 @@ const createWebhook = async (req, res) => {
   try {
     const secret = randomBytes(32).toString("base64url");
     const webhook = await prisma.webhook.create({
-      data: { userId, endpoint: parsed.toString(), secret, eventTypes },
+      data: { userId, endpoint: parsed.toString(), secret: encryptWebhookSecret(secret), eventTypes },
     });
     return res.status(201).json({ success: true, data: { ...publicWebhook(webhook), secret } });
   } catch (error) {
