@@ -2,6 +2,7 @@
 const prisma = require("../config/prisma");
 const validateUUID = require("../utils/validateUUID");
 const { emitWebhookEvent } = require("../utils/webhookEvents");
+const { respondWithError } = require("../utils/httpErrors");
 
 const createTag = async (req, res) => {
   try {
@@ -32,18 +33,10 @@ const createTag = async (req, res) => {
     });
 
   } catch (error) {
-    if (error.code === "P2002") {
-      return res.status(409).json({
-        success: false,
-        message: "Tag already exists",
-      });
-    }
-
-    console.error("Create tag error:", error);
-
-    return res.status(500).json({
-      success: false,
+    return respondWithError(res, error, {
+      operation: "Create tag",
       message: "Failed to create tag",
+      mappings: { P2002: { status: 409, message: "Tag already exists" } },
     });
   }
 };
@@ -65,12 +58,7 @@ const getAllTags = async (req, res) => {
       data: tags,
     });
   } catch (error) {
-    console.error("Get tags error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch tags",
-    });
+    return respondWithError(res, error, { operation: "Get tags", message: "Failed to fetch tags" });
   }
 };
 const assignTagToNote = async (req, res) => {
@@ -101,25 +89,13 @@ const assignTagToNote = async (req, res) => {
       data: assignment,
     });
   } catch (error) {
-    if (error.code === "P2002") {
-      return res.status(409).json({
-        success: false,
-        message: "Tag already assigned to this note",
-      });
-    }
-
-    if (error.code === "P2003") {
-      return res.status(404).json({
-        success: false,
-        message: "Note or tag not found",
-      });
-    }
-
-    console.error("Assign tag error:", error);
-
-    return res.status(500).json({
-      success: false,
+    return respondWithError(res, error, {
+      operation: "Assign tag",
       message: "Failed to assign tag",
+      mappings: {
+        P2002: { status: 409, message: "Tag already assigned to this note" },
+        P2003: { status: 404, message: "Note or tag not found" },
+      },
     });
   }
 };
@@ -153,18 +129,10 @@ const removeTagFromNote = async (req, res) => {
     });
 
   } catch (error) {
-    if (error.code === "P2025") {
-      return res.status(404).json({
-        success: false,
-        message: "Tag assignment not found",
-      });
-    }
-
-    console.error("Remove tag error:", error);
-
-    return res.status(500).json({
-      success: false,
+    return respondWithError(res, error, {
+      operation: "Remove tag",
       message: "Failed to remove tag",
+      mappings: { P2025: { status: 404, message: "Tag assignment not found" } },
     });
   }
 };
@@ -208,18 +176,10 @@ const renameTag = async (req, res) => {
     });
 
   } catch (error) {
-    if (error.code === "P2002") {
-      return res.status(409).json({
-        success: false,
-        message: "A tag with this name already exists",
-      });
-    }
-
-    console.error("Rename tag error:", error);
-
-    return res.status(500).json({
-      success: false,
+    return respondWithError(res, error, {
+      operation: "Rename tag",
       message: "Failed to rename tag",
+      mappings: { P2002: { status: 409, message: "A tag with this name already exists" } },
     });
   }
 };

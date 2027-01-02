@@ -2,6 +2,7 @@
 const prisma = require("../config/prisma");
 const validateUUID = require("../utils/validateUUID");
 const { emitWebhookEvent } = require("../utils/webhookEvents");
+const { respondWithError } = require("../utils/httpErrors");
 const {
   buildAdjacencyList,
   breadthFirstTraversal,
@@ -140,12 +141,7 @@ const getAllNotes = async (req, res) => {
     } });
 
   } catch (error) {
-    console.error("Get notes error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch notes",
-    });
+    return respondWithError(res, error, { operation: "Get notes", message: "Failed to fetch notes" });
   }
 };
 
@@ -187,11 +183,7 @@ const createNote = async (req, res) => {
       data: note,
     });
   } catch (error) {
-    console.error("Create note error:", error);
-    return res.status(500).json({
-      success: false,
-      message: "Failed to create note",
-    });
+    return respondWithError(res, error, { operation: "Create note", message: "Failed to create note" });
   }
 };
 
@@ -204,8 +196,7 @@ const getNoteById = async (req, res) => {
     if (!note) return res.status(404).json({ success: false, message: "Note not found" });
     return res.status(200).json({ success: true, data: note });
   } catch (error) {
-    console.error("Get note error:", error);
-    return res.status(500).json({ success: false, message: "Failed to fetch note" });
+    return respondWithError(res, error, { operation: "Get note", message: "Failed to fetch note" });
   }
 };
 
@@ -236,8 +227,7 @@ const updateNote = async (req, res) => {
     if (!updatedNote) return res.status(404).json({ success: false, message: "Note not found" });
     return res.status(200).json({ success: true, message: "Note updated successfully", data: updatedNote });
   } catch (error) {
-    console.error("Update note error:", error);
-    return res.status(500).json({ success: false, message: "Failed to update note" });
+    return respondWithError(res, error, { operation: "Update note", message: "Failed to update note" });
   }
 };
 
@@ -256,9 +246,11 @@ const deleteNote = async (req, res) => {
     if (result.count === 0) return res.status(404).json({ success: false, message: "Note not found" });
     return res.status(200).json({ success: true, message: "Note deleted successfully" });
   } catch (error) {
-    console.error("Delete note error:", error);
-    if (error.code === "P2025") return res.status(404).json({ success: false, message: "Note not found" });
-    return res.status(500).json({ success: false, message: "Failed to delete note" });
+    return respondWithError(res, error, {
+      operation: "Delete note",
+      message: "Failed to delete note",
+      mappings: { P2025: { status: 404, message: "Note not found" } },
+    });
   }
 };
 
@@ -324,24 +316,13 @@ const createNoteLink = async (req, res) => {
       data: link,
     });
   } catch (error) {
-    if (error.code === "P2002") {
-      return res.status(409).json({
-        success: false,
-        message: "This note link already exists",
-      });
-    }
-
-    if (error.code === "P2003") {
-      return res.status(404).json({
-        success: false,
-        message: "Source or target note not found",
-      });
-    }
-
-    console.error("Create note link error:", error);
-    return res.status(500).json({
-      success: false,
+    return respondWithError(res, error, {
+      operation: "Create note link",
       message: "Failed to create note link",
+      mappings: {
+        P2002: { status: 409, message: "This note link already exists" },
+        P2003: { status: 404, message: "Source or target note not found" },
+      },
     });
   }
 };
@@ -384,10 +365,7 @@ const getOutgoingLinks = async (req, res) => {
       data: links,
     });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch outgoing links",
-    });
+    return respondWithError(res, error, { operation: "Get outgoing links", message: "Failed to fetch outgoing links" });
   }
 };
 
@@ -429,10 +407,7 @@ const getBacklinks = async (req, res) => {
       data: links,
     });
   } catch (error) {
-    return res.status(500).json({
-      success: false,
-      message: "Failed to fetch backlinks",
-    });
+    return respondWithError(res, error, { operation: "Get backlinks", message: "Failed to fetch backlinks" });
   }
 };
 
@@ -453,8 +428,7 @@ const deleteNoteLink = async (req, res) => {
     if (result.count === 0) return res.status(404).json({ success: false, message: "Note link not found" });
     return res.status(200).json({ success: true, message: "Note link deleted successfully" });
   } catch (error) {
-    console.error("Delete note link error:", error);
-    return res.status(500).json({ success: false, message: "Failed to delete note link" });
+    return respondWithError(res, error, { operation: "Delete note link", message: "Failed to delete note link" });
   }
 };
 
@@ -470,8 +444,7 @@ const getNoteRevisions = async (req, res) => {
     const revisions = await prisma.revision.findMany({ where: { noteId }, orderBy: { createdAt: "desc" } });
     return res.status(200).json({ success: true, data: revisions });
   } catch (error) {
-    console.error("Get note revisions error:", error);
-    return res.status(500).json({ success: false, message: "Failed to fetch revisions" });
+    return respondWithError(res, error, { operation: "Get note revisions", message: "Failed to fetch revisions" });
   }
 };
 
@@ -526,12 +499,7 @@ const traverseNotes = (algorithm) => async (req, res) => {
     });
 
   } catch (error) {
-    console.error("Graph traversal error:", error);
-
-    return res.status(500).json({
-      success: false,
-      message: "Graph traversal failed",
-    });
+    return respondWithError(res, error, { operation: "Graph traversal", message: "Graph traversal failed" });
   }
 };
 

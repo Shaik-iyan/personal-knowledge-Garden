@@ -2,6 +2,7 @@ const prisma = require("../config/prisma");
 const validateUUID = require("../utils/validateUUID");
 const { hashPassword, verifyPassword } = require("../utils/passwords");
 const { createAccessToken, TOKEN_LIFETIME_SECONDS } = require("../utils/accessTokens");
+const { respondWithError } = require("../utils/httpErrors");
 
 const EMAIL_PATTERN = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
 const publicUser = ({ id, name, email }) => ({ id, name, email });
@@ -29,11 +30,11 @@ const register = async (req, res) => {
       data: { user: publicUser(user), accessToken, tokenType: "Bearer", expiresIn: TOKEN_LIFETIME_SECONDS },
     });
   } catch (error) {
-    if (error.code === "P2002") {
-      return res.status(409).json({ success: false, message: "An account with this email already exists" });
-    }
-    console.error("Register error:", error);
-    return res.status(500).json({ success: false, message: "Unable to create account" });
+    return respondWithError(res, error, {
+      operation: "Register",
+      message: "Unable to create account",
+      mappings: { P2002: { status: 409, message: "An account with this email already exists" } },
+    });
   }
 };
 
@@ -59,8 +60,7 @@ const login = async (req, res) => {
       data: { user: publicUser(user), accessToken, tokenType: "Bearer", expiresIn: TOKEN_LIFETIME_SECONDS },
     });
   } catch (error) {
-    console.error("Login error:", error);
-    return res.status(500).json({ success: false, message: "Unable to log in" });
+    return respondWithError(res, error, { operation: "Login", message: "Unable to log in" });
   }
 };
 

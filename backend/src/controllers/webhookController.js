@@ -2,6 +2,7 @@ const { randomBytes } = require("node:crypto");
 const prisma = require("../config/prisma");
 const validateUUID = require("../utils/validateUUID");
 const { WEBHOOK_EVENT_TYPES } = require("../utils/webhookTypes");
+const { respondWithError } = require("../utils/httpErrors");
 
 const publicWebhook = ({ id, endpoint, eventTypes, createdAt }) => ({ id, endpoint, eventTypes, createdAt });
 
@@ -24,8 +25,7 @@ const createWebhook = async (req, res) => {
     });
     return res.status(201).json({ success: true, data: { ...publicWebhook(webhook), secret } });
   } catch (error) {
-    console.error("Create webhook error:", error);
-    return res.status(500).json({ success: false, message: "Failed to create webhook" });
+    return respondWithError(res, error, { operation: "Create webhook", message: "Failed to create webhook" });
   }
 };
 
@@ -38,8 +38,7 @@ const getWebhooks = async (req, res) => {
     });
     return res.status(200).json({ success: true, data: webhooks });
   } catch (error) {
-    console.error("Get webhooks error:", error);
-    return res.status(500).json({ success: false, message: "Failed to fetch webhooks" });
+    return respondWithError(res, error, { operation: "Get webhooks", message: "Failed to fetch webhooks" });
   }
 };
 
@@ -52,8 +51,7 @@ const deleteWebhook = async (req, res) => {
     if (result.count === 0) return res.status(404).json({ success: false, message: "Webhook not found" });
     return res.status(200).json({ success: true, message: "Webhook deleted" });
   } catch (error) {
-    console.error("Delete webhook error:", error);
-    return res.status(500).json({ success: false, message: "Failed to delete webhook" });
+    return respondWithError(res, error, { operation: "Delete webhook", message: "Failed to delete webhook" });
   }
 };
 
