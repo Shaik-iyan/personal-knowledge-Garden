@@ -1,6 +1,7 @@
 
 const prisma = require("../config/prisma");
 const validateUUID = require("../utils/validateUUID");
+const { emitWebhookEvent } = require("../utils/webhookEvents");
 const {
   buildAdjacencyList,
   breadthFirstTraversal,
@@ -173,8 +174,12 @@ const createNote = async (req, res) => {
       });
     }
 
-    const note = await prisma.note.create({
-      data: { userId, title: title.trim(), content: content.trim() },
+    const note = await prisma.$transaction(async (tx) => {
+      const created = await tx.note.create({
+        data: { userId, title: title.trim(), content: content.trim() },
+      });
+      await emitWebhookEvent(tx, userId, "note.created", { note: created });
+      return created;
     });
 
     return res.status(201).json({
@@ -224,7 +229,9 @@ const updateNote = async (req, res) => {
       const existingNote = await tx.note.findFirst({ where: { id, userId } });
       if (!existingNote) return null;
       await tx.revision.create({ data: { noteId: id, content: existingNote.content } });
-      return tx.note.update({ where: { id }, data });
+      const updated = await tx.note.update({ where: { id }, data });
+      await emitWebhookEvent(tx, userId, "note.updated", { note: updated });
+      return updated;
     });
     if (!updatedNote) return res.status(404).json({ success: false, message: "Note not found" });
     return res.status(200).json({ success: true, message: "Note updated successfully", data: updatedNote });
@@ -239,7 +246,13 @@ const deleteNote = async (req, res) => {
     const { id } = req.params;
     const userId = req.user.id;
     if (!validateUUID(id)) return res.status(400).json({ success: false, message: "Invalid note ID" });
-    const result = await prisma.note.deleteMany({ where: { id, userId } });
+    const result = await prisma.$transaction(async (tx) => {
+      const note = await tx.note.findFirst({ where: { id, userId } });
+      if (!note) return { count: 0 };
+      const deleted = await tx.note.deleteMany({ where: { id, userId } });
+      if (deleted.count > 0) await emitWebhookEvent(tx, userId, "note.deleted", { note });
+      return deleted;
+    });
     if (result.count === 0) return res.status(404).json({ success: false, message: "Note not found" });
     return res.status(200).json({ success: true, message: "Note deleted successfully" });
   } catch (error) {
@@ -288,13 +301,15 @@ const createNoteLink = async (req, res) => {
 
       if (ownedNotes.length !== 2) return null;
 
-      return tx.noteLink.create({
+      const link = await tx.noteLink.create({
         data: {
           sourceNoteId: noteId,
           targetNoteId,
           userId,
         },
       });
+      await emitWebhookEvent(tx, userId, "note.linked", { link });
+      return link;
     });
 
     if (!link) {
@@ -428,7 +443,13 @@ const deleteNoteLink = async (req, res) => {
     if (!validateUUID(noteId) || !validateUUID(targetNoteId)) {
       return res.status(400).json({ success: false, message: "Invalid ID format" });
     }
-    const result = await prisma.noteLink.deleteMany({ where: { sourceNoteId: noteId, targetNoteId, userId } });
+    const result = await prisma.$transaction(async (tx) => {
+      const link = await tx.noteLink.findFirst({ where: { sourceNoteId: noteId, targetNoteId, userId } });
+      if (!link) return { count: 0 };
+      const deleted = await tx.noteLink.deleteMany({ where: { sourceNoteId: noteId, targetNoteId, userId } });
+      if (deleted.count > 0) await emitWebhookEvent(tx, userId, "note.unlinked", { link });
+      return deleted;
+    });
     if (result.count === 0) return res.status(404).json({ success: false, message: "Note link not found" });
     return res.status(200).json({ success: true, message: "Note link deleted successfully" });
   } catch (error) {

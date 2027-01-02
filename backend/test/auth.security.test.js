@@ -24,6 +24,17 @@ const prismaMock = {
   },
   tag: { create: async ({ data }) => { captured.tagCreate = data; return { id: TAG_ID, ...data }; } },
   noteTag: { deleteMany: async args => { captured.noteTagDelete = args; return { count: 1 }; } },
+  $transaction: async callback => callback({
+    webhook: { findMany: async () => [] },
+    webhookEvent: { createMany: async () => ({ count: 0 }) },
+    note: {
+      create: async ({ data }) => { captured.noteCreate = data; return { id: NOTE_ID, ...data }; },
+      findFirst: async args => { captured.txNoteFindFirst = args; return { id: NOTE_ID, userId: OWNER_ID }; },
+      deleteMany: async args => { captured.noteDelete = args; return { count: 1 }; },
+    },
+    tag: { create: async ({ data }) => { captured.tagCreate = data; return { id: TAG_ID, ...data }; } },
+    noteTag: { deleteMany: async args => { captured.noteTagDelete = args; return { count: 1 }; } },
+  }),
 };
 const prismaPath = require.resolve("../src/config/prisma");
 require.cache[prismaPath] = { id: prismaPath, filename: prismaPath, loaded: true, exports: prismaMock };

@@ -1,6 +1,7 @@
 
 const prisma = require("../config/prisma");
 const validateUUID = require("../utils/validateUUID");
+const { emitWebhookEvent } = require("../utils/webhookEvents");
 
 const createTag = async (req, res) => {
   try {
@@ -17,11 +18,12 @@ const createTag = async (req, res) => {
       });
     }
 
-    const tag = await prisma.tag.create({
-      data: {
-        userId: userId.trim(),
-        name: name.trim(),
-      },
+    const tag = await prisma.$transaction(async (tx) => {
+      const created = await tx.tag.create({
+        data: { userId: userId.trim(), name: name.trim() },
+      });
+      await emitWebhookEvent(tx, userId, "tag.created", { tag: created });
+      return created;
     });
 
     return res.status(201).json({
@@ -87,12 +89,10 @@ const assignTagToNote = async (req, res) => {
       return res.status(400).json({ success: false, message: "Invalid note or tag ID" });
     }
 
-    const assignment = await prisma.noteTag.create({
-      data: {
-        noteId,
-        tagId,
-        userId,
-      },
+    const assignment = await prisma.$transaction(async (tx) => {
+      const created = await tx.noteTag.create({ data: { noteId, tagId, userId } });
+      await emitWebhookEvent(tx, userId, "tag.assigned", { assignment: created });
+      return created;
     });
 
     return res.status(201).json({
@@ -136,7 +136,13 @@ const removeTagFromNote = async (req, res) => {
       });
     }
 
-    const result = await prisma.noteTag.deleteMany({ where: { noteId, tagId, userId } });
+    const result = await prisma.$transaction(async (tx) => {
+      const assignment = await tx.noteTag.findFirst({ where: { noteId, tagId, userId } });
+      if (!assignment) return { count: 0 };
+      const deleted = await tx.noteTag.deleteMany({ where: { noteId, tagId, userId } });
+      if (deleted.count > 0) await emitWebhookEvent(tx, userId, "tag.removed", { assignment });
+      return deleted;
+    });
     if (result.count === 0) {
       return res.status(404).json({ success: false, message: "Tag assignment not found" });
     }
@@ -180,34 +186,25 @@ const renameTag = async (req, res) => {
       });
     }
 
-    const updated = await prisma.tag.updateMany({
-      where: {
-        id: tagId,
-        userId,
-      },
-      data: {
-        name: name.trim(),
-      },
+    const updated = await prisma.$transaction(async (tx) => {
+      const existing = await tx.tag.findFirst({ where: { id: tagId, userId } });
+      if (!existing) return null;
+      const tag = await tx.tag.update({ where: { id: tagId }, data: { name: name.trim() } });
+      await emitWebhookEvent(tx, userId, "tag.renamed", { tag });
+      return tag;
     });
 
-    if (updated.count === 0) {
+    if (!updated) {
       return res.status(404).json({
         success: false,
         message: "Tag not found",
       });
     }
 
-    const tag = await prisma.tag.findFirst({
-      where: {
-        id: tagId,
-        userId,
-      },
-    });
-
     return res.status(200).json({
       success: true,
       message: "Tag renamed successfully",
-      data: tag,
+      data: updated,
     });
 
   } catch (error) {

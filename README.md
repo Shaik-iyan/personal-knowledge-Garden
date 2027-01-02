@@ -80,3 +80,7 @@ cascades to its links. The API validates required UUIDs, then checks ownership a
 creates the link in one Prisma transaction. Invalid input returns `400`, missing
 or unowned notes return `404`, duplicate links return `409`, and unexpected
 database failures are logged and return a generic `500` response.
+
+## Webhook event generation
+
+Successful note, note-link, and tag mutations write a `WebhookEvent` row for each webhook owned by the user in the same database transaction as the mutation. Event types are `note.created`, `note.updated`, `note.deleted`, `note.linked`, `note.unlinked`, `tag.created`, `tag.renamed`, `tag.assigned`, and `tag.removed`. Each event stores a JSON payload with the affected note, link, tag, or assignment. Events start in `PENDING` with zero attempts; a delivery worker can claim and send these persisted events separately.

@@ -42,11 +42,21 @@ const prismaMock = {
     deleteMany: async (args) => { captured.noteTagDelete = args; return { count: 1 }; },
   },
   $transaction: async (callback) => callback({
+    webhook: { findMany: async () => [] },
+    webhookEvent: { createMany: async () => ({ count: 0 }) },
     note: {
+      create: async ({ data }) => { captured.noteCreate = data; return { id: NOTE_ID, ...data }; },
+      deleteMany: async (args) => { captured.noteDelete = args; return { count: 1 }; },
       findFirst: async (args) => { captured.txNoteFindFirst = args; return { id: NOTE_ID, userId: OWNER_ID, content: "before" }; },
       update: async ({ data }) => ({ id: NOTE_ID, ...data }),
     },
     revision: { create: async (args) => { captured.revisionCreate = args; return args.data; } },
+    tag: { create: async ({ data }) => { captured.tagCreate = data; return { id: TAG_ID, ...data }; } },
+    noteTag: {
+      create: async ({ data }) => data,
+      findFirst: async () => ({ noteId: NOTE_ID, tagId: TAG_ID, userId: OWNER_ID }),
+      deleteMany: async (args) => { captured.noteTagDelete = args; return { count: 1 }; },
+    },
   }),
 };
 
