@@ -3,12 +3,14 @@
 const emitWebhookEvent = async (tx, userId, eventType, payload) => {
   const webhooks = await tx.webhook.findMany({
     where: { userId },
-    select: { id: true },
+    select: { id: true, eventTypes: true },
   });
-  if (webhooks.length === 0) return 0;
+  const subscribed = webhooks.filter(({ eventTypes }) =>
+    !Array.isArray(eventTypes) || eventTypes.includes("*") || eventTypes.includes(eventType));
+  if (subscribed.length === 0) return 0;
 
   const result = await tx.webhookEvent.createMany({
-    data: webhooks.map(({ id }) => ({ webhookId: id, eventType, payload })),
+    data: subscribed.map(({ id }) => ({ webhookId: id, eventType, payload })),
   });
   return result.count;
 };

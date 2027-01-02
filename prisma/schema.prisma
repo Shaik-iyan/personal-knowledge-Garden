@@ -99,27 +99,32 @@ model Revision {
 }
 
 model Webhook {
-  id        String         @id @default(uuid()) @db.Uuid
-  userId    String         @map("user_id") @db.Uuid
-  endpoint  String
-  secret    String         @db.Text
-  createdAt DateTime       @default(now()) @map("created_at")
-  user      User           @relation(fields: [userId], references: [id], onDelete: Cascade)
-  events    WebhookEvent[]
+  id         String         @id @default(uuid()) @db.Uuid
+  userId     String         @map("user_id") @db.Uuid
+  endpoint   String
+  secret     String         @db.Text
+  eventTypes String[]       @default(["*"]) @map("event_types")
+  createdAt  DateTime       @default(now()) @map("created_at")
+  user       User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  events     WebhookEvent[]
 
   @@index([userId])
   @@map("webhooks")
 }
 
 model WebhookEvent {
-  id          String        @id @default(uuid()) @db.Uuid
-  webhookId   String        @map("webhook_id") @db.Uuid
-  eventType   String        @map("event_type")
-  payload     Json          @db.JsonB
-  status      WebhookStatus @default(PENDING)
-  attempts    Int           @default(0)
-  createdAt   DateTime      @default(now()) @map("created_at")
-  webhook     Webhook       @relation(fields: [webhookId], references: [id], onDelete: Cascade)
+  id            String        @id @default(uuid()) @db.Uuid
+  webhookId     String        @map("webhook_id") @db.Uuid
+  eventType     String        @map("event_type")
+  payload       Json          @db.JsonB
+  status        WebhookStatus @default(PENDING)
+  attempts      Int           @default(0)
+  createdAt     DateTime      @default(now()) @map("created_at")
+  nextAttemptAt DateTime      @default(now()) @map("next_attempt_at")
+  lockedAt      DateTime?     @map("locked_at")
+  deliveredAt   DateTime?     @map("delivered_at")
+  lastError     String?       @map("last_error") @db.Text
+  webhook       Webhook       @relation(fields: [webhookId], references: [id], onDelete: Cascade)
 
   @@index([webhookId])
   @@index([status, createdAt])
